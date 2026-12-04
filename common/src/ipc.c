@@ -41,7 +41,7 @@ void cb_server_destroy(cb_server_t *svr)
     free(svr);
 }
 
-int cb_server_receive(cb_server_t *srv, void *buf, size_t size, cb_rx_t x)
+int cb_server_receive(cb_server_t *srv, void *buf, size_t size, cb_rx_t *rx)
 {
     if (srv == NULL || buf == NULL || rx == NULL ||
         size < sizeof(struct _pulse))
@@ -53,7 +53,7 @@ int cb_server_receive(cb_server_t *srv, void *buf, size_t size, cb_rx_t x)
     memset(rx, 0, sizeof *rx);
 
     struct _msg_info info;
-    int rcvid = MsgReceive(srv->chid, buf, size, &info);
+    int rcvid = MsgReceive(srv->att->chid, buf, size, &info);
     if (rcvid == -1)
     {
         return -1;
@@ -69,7 +69,7 @@ int cb_server_receive(cb_server_t *srv, void *buf, size_t size, cb_rx_t x)
         }
         else
         {
-            rx->CB_RX_PULSE;
+            rx->kind = CB_RX_PULSE;
             rx->pulse_code = p->code;
             rx->pulse_value = p->value.sival_int;
         }
@@ -87,7 +87,7 @@ int cb_server_receive(cb_server_t *srv, void *buf, size_t size, cb_rx_t x)
         MsgReply(rcvid, EOK, NULL, 0);
         rx->kind = CB_RX_NONE;
     }
-    else if (type > _IO_BASE && type < _IO_MAX)
+    else if (type >= _IO_BASE && type <= _IO_MAX)
     {
         MsgError(rcvid, ENOSYS);
         rx->kind = CB_RX_NONE;

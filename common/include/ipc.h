@@ -6,7 +6,7 @@
 
 /*Server*/
 
-typedef struct cb_server_t; 
+typedef struct cb_server cb_server_t; 
 
 typedef enum{
     CB_RX_NONE = 0,
@@ -26,6 +26,8 @@ cb_server_t *cb_server_create(const char *name);
 void cb_server_destroy(cb_server_t *svr);
 
 int cb_server_receive(cb_server_t *srv, void *buf, size_t size, cb_rx_t *rx);
+
+int cb_server_reply(int rcvid, const void *reply, size_t len);
 
 int cb_client_open(const char *name);
 
