@@ -1,5 +1,5 @@
 /**
- * ClockCycles, conversación  a µs
+ * 
  * 
  */
 #ifndef CHAOSBRAKE_TIMING_H

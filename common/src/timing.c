@@ -10,10 +10,10 @@ uint64_t cb_cycles_now(void){
 }
 
 uint64_t cb_cycles_per_sec(void){
-    if(g_cycles_er_sec == 0){
-        g_cycles_per_sec = SYSPAGE_ENTRY(qtime) -> cycles_per_sec;
+    if(cb_cycles_per_sec == 0){
+        cb_cycles_per_sec = SYSPAGE_ENTRY(qtime) -> cycles_per_sec;
     }
-    return g_cycles_per_sec;
+    return cb_cycles_per_sec;
 }
 
 uint64_t cb_cycles_to_us(uint64_t cycles){
