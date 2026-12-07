@@ -25,6 +25,15 @@ typedef enum
     CB_PROC_TELEMETRY = 3
 } cb_proc_id_t;
 
+
+typedef enum {
+    CB_AEB_CLEAR = 0,   /* sin riesgo */
+    CB_AEB_WARN  = 1,   /* aviso al conductor */
+    CB_AEB_BRAKE = 2,   /* frenado de emergencia */
+    CB_AEB_FAULT = 3    /* sensor no fiable */
+} cb_aeb_state_t;
+
+
 /*Enum, header*/
 typedef struct
 {
