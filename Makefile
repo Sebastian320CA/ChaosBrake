@@ -23,12 +23,16 @@ $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/bin/%: $(BUILD)/%/main.o $(COMMON_OBJ)
-	@mkdir -p $(dir $@)
-	$(CC) $(LDFLAGS) $^ -o $@
+# Cada proceso: todos los .c de su carpeta + el codigo comun
+define APP_RULE
+$(BUILD)/bin/$(1): $(patsubst %.c,$(BUILD)/%.o,$(wildcard $(1)/*.c)) $$(COMMON_OBJ)
+	@mkdir -p $$(dir $$@)
+	$$(CC) $$(LDFLAGS) $$^ -o $$@
+endef
+$(foreach a,$(APP_DIRS),$(eval $(call APP_RULE,$(a))))
 
 clean:
 	rm -rf $(BUILD)
 
 -include $(COMMON_OBJ:.o=.d)
--include $(wildcard $(BUILD)/*/main.d)
+-include $(wildcard $(BUILD)/*/*.d)
