@@ -6,7 +6,7 @@ set -euo pipefail
 
 N="${1:-20}"
 case "$N" in
-    ''|*[!0-9]*) echo "N debe ser un numero entero" >&2; exit 1 ;;
+  ''|*[!0-9]*) echo "N debe ser un numero entero" >&2; exit 1 ;;
 esac
 
 cd "$(dirname "$0")/.."
@@ -31,8 +31,13 @@ sleep 1
 sleep 2
 i=1
 while [ "$i" -le "$N" ]; do
-    set -- $(pidin | grep tmp/aeb)
-    pid=$1
+    pid=""
+    tries=0
+    while [ -z "$pid" ] && [ "$tries" -lt 5 ]; do
+        set -- $(pidin 2>/dev/null | grep tmp/aeb)
+        pid=$1
+        tries=$((tries + 1))
+    done
     if [ -n "$pid" ]; then
         kill -9 "$pid"
     fi
@@ -42,6 +47,7 @@ done
 grep -E "murio|recuperado" /tmp/guardian.log
 slay -f guardian > /dev/null 2>&1
 slay -f aeb > /dev/null 2>&1
+exit 0
 REMOTE
 # --- Fin de la parte remota ---
 
@@ -53,18 +59,16 @@ KILLS=$(grep -c "senal 9" "$RAW" || true)
     echo "# fecha: $(date -Iseconds)"
     echo "# objetivo: $TARGET  (QNX 8.0, QEMU/KVM)"
     echo "# fallos pedidos: $N   muertes detectadas (senal 9): $KILLS"
-    awk '{a[NR]=$1}
+    awk '{ a[NR] = $1 }
          END {
-           if (NR == 0) { print "sin datos"; exit }
+           if (NR == 0) { print "# sin datos"; exit }
            p50 = a[int((NR + 1) / 2)]
-           i = int((NR * 99 + 99) / 100); if (i > NR) i = NR
-           printf "# recuperaciones medidas: %d
-", NR
-           printf "# recuperacion us: min=%d p50=%d p99=%d max=%d
-", a[1], p50, a[i], a[NR]
+           i = int((NR * 99 + 99) / 100)
+           if (i > NR) i = NR
+           print "# recuperaciones medidas: " NR
+           print "# recuperacion us: min=" a[1] " p50=" p50 " p99=" a[i] " max=" a[NR]
          }' "$NUMS"
     echo "# valores ordenados (us):"
     cat "$NUMS"
 } | tee "$OUT"
-
 echo "Guardado en $OUT"
