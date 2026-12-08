@@ -1,0 +1,4 @@
+# ChaosBrake - campania de fallos
+# fecha: 2026-12-08T16:30:03-05:00
+# objetivo: qnxuser@169.254.19.225  (QNX 8.0, QEMU/KVM)
+# fallos pedidos: 20   muertes detectadas (senal 9): 17
