@@ -65,97 +65,135 @@ static void timespec_add_ms(struct timespec *t, long ms)
     }
 }
 
+static int g_tel_coid = -1;
+static uint32_t g_tel_retry = 0;
+
+/* Envia una muestra a la telemetria. Si no esta, reintenta 1 vez por segundo. */
+static void telem_send(const cb_telem_sample_t *s)
+{
+    if (g_tel_coid == -1)
+    {
+        if (g_tel_retry++ % 100 != 0)
+        {
+            return;
+        }
+        g_tel_coid = cb_client_open(CB_NAME_TELEMETRY);
+        if (g_tel_coid == -1)
+        {
+            return;
+        }
+    }
+    cb_reply_t r;
+    if (cb_client_send(g_tel_coid, s, sizeof *s, &r, sizeof r) == -1)
+    {
+        cb_client_close(g_tel_coid);
+        g_tel_coid = -1;
+    }
+}
+
 static run_result_t run_scenario(int *coid, lat_t *lat)
 {
     const double dt = SENSOR_PERIOD_MS / 1000.0;
-    double dist = START_DISTANCE_MM;
+    double dist  = START_DISTANCE_MM;
     double speed = START_SPEED_MMPS;
-    int braking = 0;
+    int braking  = 0;
     run_result_t r = {0};
 
     struct timespec next;
     clock_gettime(CLOCK_MONOTONIC, &next);
 
-    while (speed > 0.0 && dist > 0.0)
-    {
-        /* Periodo fijo: se espera hasta un instante absoluto, sin deriva. */
+    while (speed > 0.0 && dist > 0.0) {
         timespec_add_ms(&next, SENSOR_PERIOD_MS);
         clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
 
-        if (*coid == -1)
-        {
+        cb_telem_sample_t ts;
+        memset(&ts, 0, sizeof ts);
+        ts.hdr.type    = CB_MSG_TELEM_SAMPLE;
+        ts.hdr.seq     = lat->seq;
+        ts.speed_mmps  = (int32_t)speed;
+        ts.distance_mm = (int32_t)dist;
+        ts.ttc_us      = UINT32_MAX;
+
+        if (*coid == -1) {
             *coid = cb_client_open(CB_NAME_AEB);
         }
 
-        if (*coid != -1)
-        {
+        if (*coid != -1) {
             cb_sensor_msg_t m;
-            cb_aeb_reply_t rep;
+            cb_aeb_reply_t  rep;
             memset(&m, 0, sizeof m);
             memset(&rep, 0, sizeof rep);
 
-            m.hdr.type = CB_MSG_SENSOR;
-            m.hdr.seq = lat->seq++;
-            m.speed_mmps = (int32_t)speed;
-            m.distance_mm = (int32_t)dist;
-            m.sensor_ok = 1;
+            m.hdr.type      = CB_MSG_SENSOR;
+            m.hdr.seq       = lat->seq++;
+            m.speed_mmps    = (int32_t)speed;
+            m.distance_mm   = (int32_t)dist;
+            m.sensor_ok     = 1;
             m.t_sent_cycles = cb_cycles_now();
 
             if (cb_client_send(*coid, &m, sizeof m, &rep, sizeof rep) == 0 &&
-                rep.result == 0)
-            {
+                rep.result == 0) {
                 lat_add(lat, rep.latency_us);
-                if (rep.state == CB_AEB_BRAKE && !braking)
-                {
-                    braking = 1; /* el actuador ya no suelta */
+                ts.state      = rep.state;
+                ts.ttc_us     = rep.ttc_us;
+                ts.latency_us = rep.latency_us;
+                ts.link_ok    = 1;
+                if (rep.state == CB_AEB_BRAKE && !braking) {
+                    braking = 1;
                     r.brake_distance_mm = dist;
                 }
-            }
-            else
-            {
-                lat->errors++; /* AEB caido: reconectar */
+            } else {
+                lat->errors++;
                 cb_client_close(*coid);
                 *coid = -1;
             }
-        }
-        else
-        {
+        } else {
             lat->errors++;
         }
 
-        /* Fisica del coche. */
+        telem_send(&ts);   /* despues de hablar con el AEB */
+
         dist -= speed * dt;
-        if (braking)
-        {
+        if (braking) {
             speed -= BRAKE_DECEL_MMPS2 * dt;
-            if (speed < 0.0)
-            {
+            if (speed < 0.0) {
                 speed = 0.0;
             }
         }
     }
 
-    /* Avisar al AEB de que el coche se detuvo (libera el freno). */
-    if (*coid != -1)
-    {
+    /* Coche detenido: avisar al AEB (libera el freno) y a la telemetria. */
+    cb_telem_sample_t ts;
+    memset(&ts, 0, sizeof ts);
+    ts.hdr.type    = CB_MSG_TELEM_SAMPLE;
+    ts.hdr.seq     = lat->seq;
+    ts.distance_mm = (int32_t)dist;
+    ts.ttc_us      = UINT32_MAX;
+
+    if (*coid != -1) {
         cb_sensor_msg_t m;
-        cb_aeb_reply_t rep;
+        cb_aeb_reply_t  rep;
         memset(&m, 0, sizeof m);
         memset(&rep, 0, sizeof rep);
 
-        m.hdr.type = CB_MSG_SENSOR;
-        m.hdr.seq = lat->seq++;
-        m.speed_mmps = 0;
-        m.distance_mm = (int32_t)dist;
-        m.sensor_ok = 1;
+        m.hdr.type      = CB_MSG_SENSOR;
+        m.hdr.seq       = lat->seq++;
+        m.speed_mmps    = 0;
+        m.distance_mm   = (int32_t)dist;
+        m.sensor_ok     = 1;
         m.t_sent_cycles = cb_cycles_now();
-        cb_client_send(*coid, &m, sizeof m, &rep, sizeof rep);
+        if (cb_client_send(*coid, &m, sizeof m, &rep, sizeof rep) == 0) {
+            ts.state   = rep.state;
+            ts.link_ok = 1;
+        }
     }
+    telem_send(&ts);
 
-    r.collided = (dist <= 0.0);
+    r.collided          = (dist <= 0.0);
     r.final_distance_mm = dist;
     return r;
 }
+
 
 static void print_summary(lat_t *l)
 {

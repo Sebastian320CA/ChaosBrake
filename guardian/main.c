@@ -31,8 +31,8 @@
 
 extern char **environ;
 
-static const char *g_aeb_path  = DEFAULT_AEB_PATH;
-static int         g_self_coid = -1;  
+static const char *g_aeb_path = DEFAULT_AEB_PATH;
+static int g_self_coid = -1;
 
 /* Hilo que espera la muerte del hijo y avisa al hilo principal con un pulso. */
 static void *watcher_thread(void *arg)
@@ -40,8 +40,8 @@ static void *watcher_thread(void *arg)
     pid_t pid = (pid_t)(intptr_t)arg;
     int status = 0;
 
-    while (waitpid(pid, &status, 0) == -1 && errno == EINTR) {
-
+    while (waitpid(pid, &status, 0) == -1 && errno == EINTR)
+    {
     }
     MsgSendPulse(g_self_coid, SIGEV_PULSE_PRIO_INHERIT, PULSE_CHILD_DIED, status);
     return NULL;
@@ -49,11 +49,12 @@ static void *watcher_thread(void *arg)
 
 static pid_t start_aeb(void)
 {
-    char *argv[] = { (char *)g_aeb_path, NULL };
+    char *argv[] = {(char *)g_aeb_path, NULL};
     pid_t pid;
 
     int rc = posix_spawn(&pid, g_aeb_path, NULL, NULL, argv, environ);
-    if (rc != 0) {
+    if (rc != 0)
+    {
         CB_LOGE("no se pudo lanzar %s: %s", g_aeb_path, strerror(rc));
         return -1;
     }
@@ -62,7 +63,8 @@ static pid_t start_aeb(void)
     pthread_t th;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    if (pthread_create(&th, &attr, watcher_thread, (void *)(intptr_t)pid) != 0) {
+    if (pthread_create(&th, &attr, watcher_thread, (void *)(intptr_t)pid) != 0)
+    {
         CB_LOGE("no se pudo crear el hilo vigilante");
     }
     pthread_attr_destroy(&attr);
@@ -73,9 +75,11 @@ static int wait_aeb_ready(uint64_t timeout_us)
 {
     uint64_t t0 = cb_cycles_now();
 
-    while (cb_cycles_to_us(cb_cycles_now() - t0) < timeout_us) {
+    while (cb_cycles_to_us(cb_cycles_now() - t0) < timeout_us)
+    {
         int c = cb_client_open(CB_NAME_AEB);
-        if (c != -1) {
+        if (c != -1)
+        {
             cb_client_close(c);
             return 0;
         }
@@ -86,11 +90,16 @@ static int wait_aeb_ready(uint64_t timeout_us)
 
 static void describe_exit(int status, char *out, size_t n)
 {
-    if (WIFSIGNALED(status)) {
+    if (WIFSIGNALED(status))
+    {
         snprintf(out, n, "senal %d", WTERMSIG(status));
-    } else if (WIFEXITED(status)) {
+    }
+    else if (WIFEXITED(status))
+    {
         snprintf(out, n, "codigo de salida %d", WEXITSTATUS(status));
-    } else {
+    }
+    else
+    {
         snprintf(out, n, "estado 0x%x", status);
     }
 }
@@ -100,22 +109,44 @@ static void set_realtime_priority(void)
     struct sched_param sp;
     memset(&sp, 0, sizeof sp);
     sp.sched_priority = GUARDIAN_PRIORITY;
-    if (sched_setscheduler(0, SCHED_FIFO, &sp) == -1) {
+    if (sched_setscheduler(0, SCHED_FIFO, &sp) == -1)
+    {
         CB_LOGW("no se pudo fijar SCHED_FIFO prioridad %d: %s",
                 GUARDIAN_PRIORITY, strerror(errno));
     }
 }
 
+/* Informa un evento a la telemetria. Si no esta disponible, se ignora. */
+static void telem_event(uint32_t kind, int32_t value)
+{
+    int c = cb_client_open(CB_NAME_TELEMETRY);
+    if (c == -1)
+    {
+        return;
+    }
+    cb_telem_event_t e;
+    memset(&e, 0, sizeof e);
+    e.hdr.type = CB_MSG_TELEM_EVENT;
+    e.kind = kind;
+    e.value = value;
+
+    cb_reply_t r;
+    cb_client_send(c, &e, sizeof e, &r, sizeof r);
+    cb_client_close(c);
+}
+
 int main(int argc, char **argv)
 {
     cb_log_init("guardian", CB_LOG_INFO);
-    if (argc > 1) {
+    if (argc > 1)
+    {
         g_aeb_path = argv[1];
     }
     set_realtime_priority();
 
     int probe = cb_client_open(CB_NAME_AEB);
-    if (probe != -1) {
+    if (probe != -1)
+    {
         cb_client_close(probe);
         CB_LOGE("ya hay un AEB corriendo ('%s'). Cierralo antes: slay aeb",
                 CB_NAME_AEB);
@@ -123,48 +154,65 @@ int main(int argc, char **argv)
     }
 
     cb_server_t *srv = cb_server_create(CB_NAME_GUARDIAN);
-    if (srv == NULL) {
+    if (srv == NULL)
+    {
         CB_LOGE("no se pudo registrar '%s': %s", CB_NAME_GUARDIAN, strerror(errno));
         return EXIT_FAILURE;
     }
     g_self_coid = cb_client_open(CB_NAME_GUARDIAN);
-    if (g_self_coid == -1) {
+    if (g_self_coid == -1)
+    {
         CB_LOGE("no se pudo conectar al propio canal: %s", strerror(errno));
         return EXIT_FAILURE;
     }
 
-    if (start_aeb() == -1 || wait_aeb_ready(READY_TIMEOUT_US) != 0) {
+    if (start_aeb() == -1 || wait_aeb_ready(READY_TIMEOUT_US) != 0)
+    {
         CB_LOGE("el AEB no arranco");
         return EXIT_FAILURE;
     }
     CB_LOGI("Guardian listo, vigilando %s", g_aeb_path);
 
-    union {
-        struct _pulse        pulse;
-        cb_heartbeat_msg_t   hb;
+    union
+    {
+        struct _pulse pulse;
+        cb_heartbeat_msg_t hb;
     } buf;
 
     uint64_t spawn_cycles = cb_cycles_now();
     uint32_t restarts = 0;
     uint32_t fast_deaths = 0;
 
-    for (;;) {
+    for (;;)
+    {
+
+        if (start_aeb() == -1 || wait_aeb_ready(READY_TIMEOUT_US) != 0)
+        {
+            CB_LOGE("el AEB no arranco");
+            return EXIT_FAILURE;
+        }
+        CB_LOGI("Guardian listo, vigilando %s", g_aeb_path);
+
         cb_rx_t rx;
 
-        if (cb_server_receive(srv, &buf, sizeof buf, &rx) == -1) {
-            if (errno == EINTR) {
+        if (cb_server_receive(srv, &buf, sizeof buf, &rx) == -1)
+        {
+            if (errno == EINTR)
+            {
                 continue;
             }
             CB_LOGE("receive fallo: %s", strerror(errno));
             break;
         }
 
-        if (rx.kind == CB_RX_MSG) {            
-            cb_reply_t r = { .result = -1 };
+        if (rx.kind == CB_RX_MSG)
+        {
+            cb_reply_t r = {.result = -1};
             cb_server_reply(rx.rcvid, &r, sizeof r);
             continue;
         }
-        if (rx.kind != CB_RX_PULSE || rx.pulse_code != PULSE_CHILD_DIED) {
+        if (rx.kind != CB_RX_PULSE || rx.pulse_code != PULSE_CHILD_DIED)
+        {
             continue;
         }
 
@@ -175,30 +223,46 @@ int main(int argc, char **argv)
         CB_LOGW("AEB murio (%s) -> MODO SEGURO", cause);
 
         uint64_t uptime_us = cb_cycles_to_us(t_detect - spawn_cycles);
-        if (uptime_us < FAST_DEATH_US) {
-            if (++fast_deaths >= MAX_FAST_DEATHS) {
+        if (uptime_us < FAST_DEATH_US)
+        {
+            if (++fast_deaths >= MAX_FAST_DEATHS)
+            {
                 CB_LOGE("el AEB falla al arrancar %u veces seguidas, me rindo",
                         fast_deaths);
                 break;
             }
-        } else {
+        }
+        else
+        {
             fast_deaths = 0;
         }
 
-        if (start_aeb() == -1) {
+        if (start_aeb() == -1)
+        {
             break;
         }
         spawn_cycles = cb_cycles_now();
 
-        if (wait_aeb_ready(READY_TIMEOUT_US) == 0) {
+        if (wait_aeb_ready(READY_TIMEOUT_US) == 0)
+        {
             uint64_t rec_us = cb_cycles_to_us(cb_cycles_now() - t_detect);
             restarts++;
             CB_LOGI("AEB recuperado en %llu us (reinicio #%u)",
                     (unsigned long long)rec_us, restarts);
-        } else {
+
+            /* Telemetria: despues de recuperar, nunca antes. */
+            int sig = WIFSIGNALED(rx.pulse_value) ? WTERMSIG(rx.pulse_value) : 0;
+            telem_event(CB_EV_AEB_DIED, sig);
+            telem_event(CB_EV_AEB_RECOVERED, (int32_t)rec_us);
+        }
+        else
+        {
             CB_LOGE("el AEB no volvio a registrarse");
         }
     }
+
+    cb_server_destroy(srv);
+    return EXIT_FAILURE;
 
     cb_server_destroy(srv);
     return EXIT_FAILURE;

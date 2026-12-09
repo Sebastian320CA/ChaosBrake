@@ -3,6 +3,8 @@
 CC      := qcc -Vgcc_ntox86_64
 CFLAGS  := -std=gnu11 -Wall -Wextra -O2 -Icommon/include -MMD -MP
 LDFLAGS :=
+LDLIBS_telemetry := -lsocket
+
 
 BUILD := build
 
@@ -23,13 +25,16 @@ $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+LDLIBS_telemetry := -lsocket
+
 # Cada proceso: todos los .c de su carpeta + el codigo comun
 define APP_RULE
 $(BUILD)/bin/$(1): $(patsubst %.c,$(BUILD)/%.o,$(wildcard $(1)/*.c)) $$(COMMON_OBJ)
 	@mkdir -p $$(dir $$@)
-	$$(CC) $$(LDFLAGS) $$^ -o $$@
+	$$(CC) $$(LDFLAGS) $$^ $$(LDLIBS_$(1)) -o $$@
 endef
 $(foreach a,$(APP_DIRS),$(eval $(call APP_RULE,$(a))))
+
 
 clean:
 	rm -rf $(BUILD)

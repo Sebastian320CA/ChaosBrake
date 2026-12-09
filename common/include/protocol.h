@@ -15,7 +15,10 @@ structs de mensajes
 typedef enum
 {
     CB_MSG_SENSOR = CB_MSG_BASE_ + 1,   /*Sim -> AEB: Velocidad y distancia en el sistema*/
-    CB_MSG_HEARTBEAT = CB_MSG_BASE_ + 2 /* Proceso-> Guardian: Estandar de que esta con vida.*/
+    CB_MSG_HEARTBEAT = CB_MSG_BASE_ + 2, /* Proceso-> Guardian: Estandar de que esta con vida.*/
+    CB_MSG_TELEM_SAMPLE = CB_MSG_BASE_ + 3,  /* Sim -> Telemetry: muestra   */
+    CB_MSG_TELEM_EVENT  = CB_MSG_BASE_ + 4   /* Guardian -> Telemetry: evento */
+
 } CB_MSG_TYPE_t;
 
 typedef enum
@@ -77,11 +80,38 @@ typedef struct
     uint32_t latency_us;
 } cb_aeb_reply_t;
 
+/* Sim -> Telemetry: una muestra por tick */
+typedef struct {
+    cb_hdr_t hdr;
+    int32_t  speed_mmps;
+    int32_t  distance_mm;
+    uint32_t state;        /* cb_aeb_state_t */
+    uint32_t ttc_us;       /* UINT32_MAX = no calculable */
+    uint32_t latency_us;
+    uint32_t link_ok;      /* 1 = el AEB respondio en este tick */
+} cb_telem_sample_t;
+
+typedef enum {
+    CB_EV_AEB_DIED      = 1,   /* value = numero de senal */
+    CB_EV_AEB_RECOVERED = 2    /* value = us de recuperacion */
+} cb_event_kind_t;
+
+/* Guardian -> Telemetry */
+typedef struct {
+    cb_hdr_t hdr;
+    uint32_t kind;         /* cb_event_kind_t */
+    int32_t  value;
+} cb_telem_event_t;
+
+
 /*If the compiller change the size*/
 _Static_assert(sizeof(cb_hdr_t) == 8, "cb_hdr_t");
 _Static_assert(sizeof(cb_sensor_msg_t) == 32, "cb_sensor_msg_t");
 _Static_assert(sizeof(cb_heartbeat_msg_t) == 16, "cb_heartbeat_msg_t");
 _Static_assert(sizeof(cb_reply_t) == 8, "cb_reply_t");
 _Static_assert(sizeof(cb_aeb_reply_t) == 16, "cb_aeb_reply_t");
+_Static_assert(sizeof(cb_telem_sample_t) == 32, "cb_telem_sample_t");
+_Static_assert(sizeof(cb_telem_event_t)  == 16, "cb_telem_event_t");
+
 
 #endif // CHAOSBRAKE_PROTOCOL_H
