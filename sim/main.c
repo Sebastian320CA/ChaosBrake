@@ -135,6 +135,23 @@ static run_result_t run_scenario(int *coid, lat_t *lat)
         }
     }
 
+    /* Avisar al AEB de que el coche se detuvo (libera el freno). */
+    if (*coid != -1)
+    {
+        cb_sensor_msg_t m;
+        cb_aeb_reply_t rep;
+        memset(&m, 0, sizeof m);
+        memset(&rep, 0, sizeof rep);
+
+        m.hdr.type = CB_MSG_SENSOR;
+        m.hdr.seq = lat->seq++;
+        m.speed_mmps = 0;
+        m.distance_mm = (int32_t)dist;
+        m.sensor_ok = 1;
+        m.t_sent_cycles = cb_cycles_now();
+        cb_client_send(*coid, &m, sizeof m, &rep, sizeof rep);
+    }
+
     r.collided = (dist <= 0.0);
     r.final_distance_mm = dist;
     return r;

@@ -16,8 +16,8 @@
 #include "protocol.h"
 #include "timing.h"
 
-#define AEB_PRIORITY 50    
-#define STATS_EVERY_N 100u 
+#define AEB_PRIORITY 50
+#define STATS_EVERY_N 100u
 
 typedef struct
 {
@@ -79,13 +79,12 @@ int main(void)
     cb_server_t *srv = cb_server_create(CB_NAME_AEB);
     if (srv == NULL)
     {
-        CB_LOGE("no se pudo registrar '%s': %s", CB_NAME_AEB, strerror(errno));
+        CB_LOGE("couldn't be registered '%s': %s", CB_NAME_AEB, strerror(errno));
         return EXIT_FAILURE;
     }
-    CB_LOGI("AEB listo en '%s' (%llu ciclos/s)", CB_NAME_AEB,
+    CB_LOGI("AEB ready in '%s' (%llu ciclos/s)", CB_NAME_AEB,
             (unsigned long long)cb_cycles_per_sec());
 
-  
     union
     {
         struct _pulse pulse;
@@ -94,6 +93,7 @@ int main(void)
 
     lat_stats_t stats = {0};
     cb_aeb_state_t last_state = CB_AEB_CLEAR;
+    int brake_latched = 0;
 
     for (;;)
     {
@@ -120,11 +120,26 @@ int main(void)
             continue;
         }
 
-        
         const cb_sensor_msg_t *m = &buf.sensor;
 
         cb_aeb_decision_t d = cb_aeb_decide(m->speed_mmps, m->distance_mm,
                                             m->sensor_ok);
+        if (d.state == CB_AEB_BRAKE)
+        {
+            brake_latched = 1;
+        }
+        else if (brake_latched)
+        {
+            if (m->speed_mmps <= 0)
+            {
+                brake_latched = 0; 
+            }
+            else
+            {
+                d.state = CB_AEB_BRAKE;
+            }
+        }
+
         uint64_t t_done = cb_cycles_now();
         uint64_t cycles = (t_done >= m->t_sent_cycles)
                               ? (t_done - m->t_sent_cycles)
@@ -136,7 +151,6 @@ int main(void)
             .ttc_us = d.ttc_us,
             .latency_us = (uint32_t)cb_cycles_to_us(cycles)};
         cb_server_reply(rx.rcvid, &reply, sizeof reply);
-        
 
         stats_add(&stats, reply.latency_us);
 
