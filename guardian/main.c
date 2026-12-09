@@ -185,14 +185,6 @@ int main(int argc, char **argv)
 
     for (;;)
     {
-
-        if (start_aeb() == -1 || wait_aeb_ready(READY_TIMEOUT_US) != 0)
-        {
-            CB_LOGE("el AEB no arranco");
-            return EXIT_FAILURE;
-        }
-        CB_LOGI("Guardian listo, vigilando %s", g_aeb_path);
-
         cb_rx_t rx;
 
         if (cb_server_receive(srv, &buf, sizeof buf, &rx) == -1)
