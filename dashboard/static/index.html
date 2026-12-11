@@ -7,104 +7,108 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo" aria-hidden="true"></span>
-      <div>
-        <h1>ChaosBrake</h1>
-        <p class="tagline">Fault-injected emergency braking on QNX 8.0</p>
-      </div>
+  <header class="top">
+    <div class="wordmark">CHAOSBRAKE</div>
+    <div class="top-meta">
+      <span>Automatic Emergency Braking</span>
+      <span class="sep"></span>
+      <span>QNX 8.0</span>
     </div>
-    <div class="topbar-right">
-      <span class="run-id" id="run-id">Run —</span>
-      <span class="pill pill-off" id="link-pill"><span class="dot"></span><span id="link-text">No data</span></span>
+    <div class="top-status">
+      <span id="run-id">RUN —</span>
+      <span class="link"><span class="link-dot" id="link-dot"></span><span id="link-text">NO SIGNAL</span></span>
     </div>
   </header>
 
-  <main>
-    <section class="banner state-OFF" id="banner" aria-live="polite">
-      <div class="banner-state" id="banner-state">WAITING FOR DATA</div>
-      <div class="banner-sub" id="banner-sub">Start a run on the QNX target</div>
-    </section>
+  <div class="state-bar state-OFF" id="state-bar"></div>
 
-    <section class="card road-card">
-      <div class="card-title">Scenario · vehicle approaching a static obstacle</div>
-      <div class="road" id="road">
-        <div class="road-lane"></div>
-        <div class="road-marker" id="brake-marker" hidden>
-          <span class="road-marker-label" id="brake-marker-label">brake</span>
-        </div>
-        <div class="car" id="car" aria-label="vehicle"></div>
-        <div class="obstacle" aria-label="obstacle"></div>
-      </div>
-      <div class="road-scale"><span>80 m</span><span>60 m</span><span>40 m</span><span>20 m</span><span>0 m</span></div>
-    </section>
+  <section class="cluster">
+    <div class="readout">
+      <div class="label">Speed</div>
+      <div class="value"><span id="speed">—</span><span class="unit">km/h</span></div>
+    </div>
 
-    <section class="grid metrics">
-      <div class="card metric">
-        <div class="card-title">Speed</div>
-        <svg class="gauge" viewBox="0 0 120 70" aria-hidden="true">
-          <path class="gauge-track" d="M 10 62 A 50 50 0 0 1 110 62" pathLength="100"></path>
-          <path class="gauge-fill" id="speed-arc" d="M 10 62 A 50 50 0 0 1 110 62" pathLength="100"></path>
-        </svg>
-        <div class="metric-value"><span id="speed">—</span><small>km/h</small></div>
-      </div>
+    <div class="state">
+      <div class="state-label state-OFF" id="state-label">STANDBY</div>
+      <div class="state-sub" id="state-sub">Waiting for telemetry from the QNX target</div>
+    </div>
 
-      <div class="card metric">
-        <div class="card-title">Distance to obstacle</div>
-        <div class="metric-value big"><span id="dist">—</span><small>m</small></div>
-        <div class="metric-note" id="brake-at">Braking not started</div>
-      </div>
+    <div class="readout right">
+      <div class="label">Distance to obstacle</div>
+      <div class="value"><span id="dist">—</span><span class="unit">m</span></div>
+    </div>
+  </section>
 
-      <div class="card metric">
-        <div class="card-title">Time to collision</div>
-        <div class="metric-value big"><span id="ttc">—</span><small>s</small></div>
-        <div class="ttc-bar" aria-hidden="true">
-          <div class="ttc-fill" id="ttc-fill"></div>
-          <div class="ttc-mark mark-brake"><span>1.5 s brake</span></div>
-          <div class="ttc-mark mark-warn"><span>2.5 s warn</span></div>
+  <section class="road">
+    <div class="road-head">
+      <span class="label">Scenario</span>
+      <span class="road-note">Vehicle at 50 km/h approaching a static obstacle 80 m ahead</span>
+    </div>
+    <div class="track" id="track">
+      <div class="scale">
+        <div class="ticks"></div>
+        <div class="tick-labels">
+          <span>80</span><span>70</span><span>60</span><span>50</span><span>40</span>
+          <span>30</span><span>20</span><span>10</span><span>0 m</span>
         </div>
       </div>
+      <div class="brake-mark" id="brake-mark" hidden><span id="brake-label"></span></div>
+      <div class="car" id="car"></div>
+      <div class="obstacle"></div>
+    </div>
+  </section>
 
-      <div class="card metric">
-        <div class="card-title">Sensor → decision latency</div>
-        <div class="metric-value big"><span id="lat">—</span><small>µs</small></div>
-        <div class="metric-note">p50 <b id="p50">—</b> · p99 <b id="p99">—</b> · max <b id="max">—</b> µs</div>
-      </div>
-    </section>
+  <section class="specs">
+    <div class="spec">
+      <div class="label">Time to collision</div>
+      <div class="spec-value"><span id="ttc">—</span><span class="unit">s</span></div>
+      <div class="spec-note">Warn 2.5 s · Brake 1.5 s</div>
+    </div>
+    <div class="spec">
+      <div class="label">Decision latency</div>
+      <div class="spec-value"><span id="lat">—</span><span class="unit">µs</span></div>
+      <div class="spec-note">p50 <span id="p50">—</span> · max <span id="max">—</span> µs</div>
+    </div>
+    <div class="spec">
+      <div class="label">Latency p99</div>
+      <div class="spec-value"><span id="p99">—</span><span class="unit">µs</span></div>
+      <div class="spec-note">Sensor to decision, 100 Hz</div>
+    </div>
+    <div class="spec">
+      <div class="label">Recovery median</div>
+      <div class="spec-value"><span id="rec-median">—</span><span class="unit">ms</span></div>
+      <div class="spec-note"><span id="rec-count">0</span> restarts · worst <span id="rec-worst">—</span> ms</div>
+    </div>
+    <div class="spec">
+      <div class="label">Readings lost</div>
+      <div class="spec-value"><span id="lost">—</span></div>
+      <div class="spec-note">of <span id="samples">—</span> in this run</div>
+    </div>
+  </section>
 
-    <section class="grid panels">
-      <div class="card chart-card">
-        <div class="card-title">Latency per sensor reading (100 Hz)</div>
-        <canvas id="chart" aria-label="latency chart"></canvas>
+  <section class="lower">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="label">Decision latency per sensor reading</span>
+        <span class="legend"><i class="legend-line"></i>latency <i class="legend-dash"></i>p99</span>
       </div>
+      <canvas id="chart" aria-label="latency chart"></canvas>
+    </div>
 
-      <div class="card guardian-card">
-        <div class="card-title">Guardian · fault recovery</div>
-        <div class="stats">
-          <div><span class="stat-value" id="rec-count">0</span><span class="stat-label">recoveries</span></div>
-          <div><span class="stat-value" id="rec-p50">—</span><span class="stat-label">median ms</span></div>
-          <div><span class="stat-value" id="rec-max">—</span><span class="stat-label">worst ms</span></div>
-        </div>
-        <ul class="events" id="events"><li class="empty">No faults yet</li></ul>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="label">Guardian log</span>
+        <span class="legend" id="run-summary"></span>
       </div>
-
-      <div class="card run-card">
-        <div class="card-title">Current run</div>
-        <dl class="run-stats">
-          <dt>Elapsed</dt><dd id="run-elapsed">—</dd>
-          <dt>Sensor readings</dt><dd id="run-samples">—</dd>
-          <dt>Readings lost</dt><dd id="run-lost">—</dd>
-          <dt>Faults injected</dt><dd id="run-faults">—</dd>
-          <dt>Braking started at</dt><dd id="run-brake">—</dd>
-        </dl>
-      </div>
-    </section>
-  </main>
+      <table class="log">
+        <tbody id="events"><tr class="empty"><td colspan="3">No faults recorded</td></tr></tbody>
+      </table>
+    </div>
+  </section>
 
   <footer>
-    Simulated scenario generated by the <code>sim</code> process on QNX 8.0 (QEMU/KVM).
-    Packets: <b id="pk">0</b> · dropped: <b id="bad">0</b>
+    <span>Simulated sensor data generated by the <code>sim</code> process on QNX 8.0 (QEMU/KVM).</span>
+    <span>Packets <span id="pk">0</span> · dropped <span id="bad">0</span></span>
   </footer>
 
   <script src="/app.js"></script>
