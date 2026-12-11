@@ -107,7 +107,8 @@ class Telemetry:
                 elif self.run is not None:
                     self.run["faults"] += 1
                 self.events.appendleft(
-                    {"time": time.strftime("%H:%M:%S"), "kind": ev, "text": text})
+                    {"time": time.strftime("%H:%M:%S"), "kind": ev, "value": value,
+                     "text": text})
                 self.packets += 1
         else:
             raise ValueError("unknown message type")
