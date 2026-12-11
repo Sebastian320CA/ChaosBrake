@@ -31,6 +31,33 @@ Raw data: [`results/recovery_20261211_134003.txt`](results/recovery_20261211_134
 Timing measured in a VM is noisier than on real hardware; treat these numbers as
 indicative.
 
+## What is new
+
+ChaosBrake is not a new AEB algorithm, and process supervision and fault injection
+are not new either. AEB ships in production cars, watchdogs that restart failed
+processes are a standard embedded pattern, and ISO 26262 already calls for fault
+injection during verification.
+
+What ChaosBrake adds is a way to **ask and answer one question with measurements**:
+
+> If the process that decides to brake dies, does the system recover before the
+> next sensor reading arrives?
+
+- **Chaos engineering against a real-time deadline.** Cloud chaos engineering
+  checks that a service keeps responding. ChaosBrake checks something stricter:
+  that recovery fits inside the control-loop period. Over 100 `kill -9` faults the
+  worst case was 4.1 ms against a 10 ms sensor period.
+- **Evidence, not a single demo.** Every claim comes from a repeatable campaign
+  with a distribution (median, p99, max), plus a controlled comparison: the same
+  fault with the Guardian stops the car, without it the car collides.
+- **Built on QNX primitives.** Message passing, pulses for death notification,
+  fixed real-time priorities, priority inheritance and reconnection by name. The
+  recovery path depends on how the microkernel isolates and notifies processes.
+- **Open and reproducible.** Anyone with QNX Everywhere can rebuild the system and
+  rerun the campaign with one command, then compare their numbers with ours.
+- **Observable.** The dashboard places the fault, the gap in sensor readings and
+  the recovery on the same timeline, next to what the vehicle did.
+
 ## Architecture
 
 ```
