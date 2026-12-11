@@ -1,8 +1,11 @@
 /**
  * sim/main.c
  *
- * Simulador: un coche se acerca a un obstaculo fijo. Envia lecturas al AEB
- * a 100 Hz, aplica el frenado cuando el AEB lo ordena y mide latencias.
+ * Simulator: a vehicle approaches a static obstacle. It sends sensor readings
+ * to the AEB at 100 Hz, applies the brake when the AEB orders it (closed loop)
+ * and measures the AEB latency. Reconnects automatically if the AEB dies.
+ *
+ * Usage: sim [runs]
  */
 #include <errno.h>
 #include <stdio.h>
@@ -16,34 +19,31 @@
 #include "protocol.h"
 #include "timing.h"
 
-#define SENSOR_PERIOD_MS 10
-#define START_DISTANCE_MM 80000.0 /* 80 m */
-#define START_SPEED_MMPS 13889.0  /* 50 km/h */
-#define BRAKE_DECEL_MMPS2 8000.0  /* 8 m/s^2 */
-#define DEFAULT_RUNS 5
-#define MAX_SAMPLES 20000
+#define SENSOR_PERIOD_MS   10
+#define START_DISTANCE_MM  80000.0     /* 80 m      */
+#define START_SPEED_MMPS   13889.0     /* 50 km/h   */
+#define BRAKE_DECEL_MMPS2  8000.0      /* 8 m/s^2   */
+#define DEFAULT_RUNS       5
+#define MAX_SAMPLES        20000
 
-typedef struct
-{
+typedef struct {
     uint32_t samples[MAX_SAMPLES];
-    size_t count;
+    size_t   count;
     uint32_t errors;
     uint32_t seq;
 } lat_t;
 
-typedef struct
-{
-    int collided;
-    double brake_distance_mm; /* distancia a la que empezo el frenado */
-    double final_distance_mm; /* distancia al obstaculo al detenerse */
+typedef struct {
+    int    collided;
+    double brake_distance_mm;   /* distance when braking started */
+    double final_distance_mm;   /* distance to the obstacle at stop */
 } run_result_t;
 
 static lat_t g_lat;
 
 static void lat_add(lat_t *l, uint32_t us)
 {
-    if (l->count < MAX_SAMPLES)
-    {
+    if (l->count < MAX_SAMPLES) {
         l->samples[l->count++] = us;
     }
 }
@@ -58,34 +58,30 @@ static int cmp_u32(const void *a, const void *b)
 static void timespec_add_ms(struct timespec *t, long ms)
 {
     t->tv_nsec += ms * 1000000L;
-    while (t->tv_nsec >= 1000000000L)
-    {
+    while (t->tv_nsec >= 1000000000L) {
         t->tv_nsec -= 1000000000L;
         t->tv_sec++;
     }
 }
 
-static int g_tel_coid = -1;
+static int      g_tel_coid  = -1;
 static uint32_t g_tel_retry = 0;
 
-/* Envia una muestra a la telemetria. Si no esta, reintenta 1 vez por segundo. */
+/* Sends one sample to telemetry. If telemetry is not running,
+ * retries the connection once per second (every 100 ticks). */
 static void telem_send(const cb_telem_sample_t *s)
 {
-    if (g_tel_coid == -1)
-    {
-        if (g_tel_retry++ % 100 != 0)
-        {
+    if (g_tel_coid == -1) {
+        if (g_tel_retry++ % 100 != 0) {
             return;
         }
         g_tel_coid = cb_client_open(CB_NAME_TELEMETRY);
-        if (g_tel_coid == -1)
-        {
+        if (g_tel_coid == -1) {
             return;
         }
     }
     cb_reply_t r;
-    if (cb_client_send(g_tel_coid, s, sizeof *s, &r, sizeof r) == -1)
-    {
+    if (cb_client_send(g_tel_coid, s, sizeof *s, &r, sizeof r) == -1) {
         cb_client_close(g_tel_coid);
         g_tel_coid = -1;
     }
@@ -103,6 +99,7 @@ static run_result_t run_scenario(int *coid, lat_t *lat)
     clock_gettime(CLOCK_MONOTONIC, &next);
 
     while (speed > 0.0 && dist > 0.0) {
+        /* Fixed period: sleep until an absolute time, so the period does not drift. */
         timespec_add_ms(&next, SENSOR_PERIOD_MS);
         clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
 
@@ -139,11 +136,11 @@ static run_result_t run_scenario(int *coid, lat_t *lat)
                 ts.latency_us = rep.latency_us;
                 ts.link_ok    = 1;
                 if (rep.state == CB_AEB_BRAKE && !braking) {
-                    braking = 1;
+                    braking = 1;                 /* the actuator keeps braking */
                     r.brake_distance_mm = dist;
                 }
             } else {
-                lat->errors++;
+                lat->errors++;                   /* AEB gone: reconnect next tick */
                 cb_client_close(*coid);
                 *coid = -1;
             }
@@ -151,8 +148,9 @@ static run_result_t run_scenario(int *coid, lat_t *lat)
             lat->errors++;
         }
 
-        telem_send(&ts);   /* despues de hablar con el AEB */
+        telem_send(&ts);   /* after talking to the AEB, never before */
 
+        /* Vehicle physics. */
         dist -= speed * dt;
         if (braking) {
             speed -= BRAKE_DECEL_MMPS2 * dt;
@@ -162,7 +160,7 @@ static run_result_t run_scenario(int *coid, lat_t *lat)
         }
     }
 
-    /* Coche detenido: avisar al AEB (libera el freno) y a la telemetria. */
+    /* Vehicle stopped: tell the AEB (releases the brake latch) and telemetry. */
     cb_telem_sample_t ts;
     memset(&ts, 0, sizeof ts);
     ts.hdr.type    = CB_MSG_TELEM_SAMPLE;
@@ -194,16 +192,14 @@ static run_result_t run_scenario(int *coid, lat_t *lat)
     return r;
 }
 
-
 static void print_summary(lat_t *l)
 {
-    CB_LOGI("muestras=%zu errores=%u", l->count, l->errors);
-    if (l->count == 0)
-    {
+    CB_LOGI("samples=%zu errors=%u", l->count, l->errors);
+    if (l->count == 0) {
         return;
     }
     qsort(l->samples, l->count, sizeof l->samples[0], cmp_u32);
-    CB_LOGI("latencia us: min=%u p50=%u p99=%u max=%u",
+    CB_LOGI("latency us: min=%u p50=%u p99=%u max=%u",
             l->samples[0],
             l->samples[l->count / 2],
             l->samples[(l->count * 99) / 100],
@@ -215,28 +211,22 @@ int main(int argc, char **argv)
     cb_log_init("sim", CB_LOG_INFO);
 
     int runs = (argc > 1) ? atoi(argv[1]) : DEFAULT_RUNS;
-    if (runs < 1)
-    {
+    if (runs < 1) {
         runs = 1;
     }
 
     int coid = cb_client_open(CB_NAME_AEB);
-    if (coid == -1)
-    {
-        CB_LOGW("AEB no disponible todavia, se reintentara");
+    if (coid == -1) {
+        CB_LOGW("AEB not available yet, will retry");
     }
 
-    for (int i = 0; i < runs; i++)
-    {
+    for (int i = 0; i < runs; i++) {
         run_result_t r = run_scenario(&coid, &g_lat);
-        if (r.collided)
-        {
-            CB_LOGE("corrida %d: COLISION", i + 1);
-        }
-        else
-        {
-            CB_LOGI("corrida %d: detenido a %.1f m del obstaculo "
-                    "(freno iniciado a %.1f m)",
+        if (r.collided) {
+            CB_LOGE("run %d: COLLISION", i + 1);
+        } else {
+            CB_LOGI("run %d: stopped %.1f m from the obstacle "
+                    "(braking started at %.1f m)",
                     i + 1, r.final_distance_mm / 1000.0,
                     r.brake_distance_mm / 1000.0);
         }

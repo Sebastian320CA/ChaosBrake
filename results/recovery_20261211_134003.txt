@@ -1,10 +1,10 @@
-# ChaosBrake - campania de fallos
-# fecha: 2026-12-11T13:41:52-05:00
-# objetivo: qnxuser@169.254.162.227  (QNX 8.0, QEMU/KVM)
-# fallos pedidos: 100   muertes detectadas (senal 9): 100
-# recuperaciones medidas: 100
-# recuperacion us: min=1686 p50=2595 p99=3962 max=4132
-# valores ordenados (us):
+# ChaosBrake - fault campaign
+# date: 2026-12-11T13:41:52-05:00
+# target: qnxuser@169.254.162.227  (QNX 8.0, QEMU/KVM)
+# faults requested: 100   deaths detected (signal 9): 100
+# recoveries measured: 100
+# recovery us: min=1686 p50=2595 p99=3962 max=4132
+# sorted values (us):
 1686
 1889
 1913

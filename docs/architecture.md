@@ -64,7 +64,7 @@ aeb/      decision logic and the AEB process
 sim/      vehicle and sensor simulator
 guardian/ supervisor
 telemetry/ QNX-to-UDP bridge
-dashboard/ host web dashboard
+dashboard/ host web dashboard: app.py (server) and static/ (HTML, CSS, JS)
 scripts/  build, deploy, run and fault campaign
 tests/    host unit test for the decision logic
 results/  fault campaign output
