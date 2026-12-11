@@ -12,5 +12,5 @@ fi
 
 source "$SDP/qnxsdp-env.sh" > /dev/null
 
-export QNX_TARGET_IP="${QNX_TARGET_IP:-169.254.19.225}"
+export QNX_TARGET_IP="${QNX_TARGET_IP:-169.254.162.227}"
 export QNX_USER="${QNX_USER:-qnxuser}"

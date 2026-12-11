@@ -22,10 +22,14 @@ trap 'rm -f "$RAW" "$NUMS"' EXIT
 echo "Campania: $N fallos (kill -9 al AEB) en $TARGET"
 
 # --- Parte que se ejecuta DENTRO de QNX ---
-ssh "$TARGET" "bash -s -- $N" <<'REMOTE' > "$RAW"
+ssh "$TARGET" "sh -s -- $N" <<'REMOTE' > "$RAW"
 N=$1
-slay -f guardian > /dev/null 2>&1
-slay -f aeb > /dev/null 2>&1
+pids() {
+    pidin 2>/dev/null | grep "$1" | while read pid rest; do echo "$pid"; done
+}
+for p in $(pids tmp/guardian); do kill "$p"; done
+sleep 1
+for p in $(pids tmp/aeb); do kill "$p"; done
 sleep 1
 /tmp/guardian > /tmp/guardian.log 2>&1 &
 sleep 2
@@ -34,7 +38,7 @@ while [ "$i" -le "$N" ]; do
     pid=""
     tries=0
     while [ -z "$pid" ] && [ "$tries" -lt 5 ]; do
-        set -- $(pidin 2>/dev/null | grep tmp/aeb)
+        set -- $(pids tmp/aeb)
         pid=$1
         tries=$((tries + 1))
     done
@@ -45,10 +49,12 @@ while [ "$i" -le "$N" ]; do
     i=$((i + 1))
 done
 grep -E "murio|recuperado" /tmp/guardian.log
-slay -f guardian > /dev/null 2>&1
-slay -f aeb > /dev/null 2>&1
+for p in $(pids tmp/guardian); do kill "$p"; done
+sleep 1
+for p in $(pids tmp/aeb); do kill "$p"; done
 exit 0
 REMOTE
+
 # --- Fin de la parte remota ---
 
 sed -n 's/.*recuperado en \([0-9][0-9]*\) us.*/\1/p' "$RAW" | sort -n > "$NUMS"
