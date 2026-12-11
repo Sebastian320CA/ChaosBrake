@@ -14,7 +14,7 @@ Category: **Automotive & Mobility**.
 
 ## Results
 
-Measured on QNX 8.0, x86_64, QEMU with KVM (4 vCPUs) on a Linux laptop.
+Measured on QNX 8.0, x86_64, QEMU with KVM (2 vCPUs, 1 GB RAM) on a Linux laptop.
 
 | Measurement | Result |
 |---|---|
@@ -129,7 +129,7 @@ QNX gives three things this prototype relies on:
 ```bash
 source ~/qnx800/qnxsdp-env.sh
 mkdir -p ~/qnxvm && cd ~/qnxvm
-mkqnximage --type=qemu --arch=x86_64 --run      # TODO: confirm the exact options used
+mkqnximage --type=qemu --arch=x86_64 --run      # defaults: 2 CPUs, 1 GB RAM, DHCP, sshd
 ```
 
 The target gets a link-local address (for example `169.254.162.227`). Give the host
@@ -202,9 +202,14 @@ Vehicle at 50 km/h, obstacle 80 m ahead, sensor at 100 Hz. WARN when TTC is at m
 
 ## Development notes
 
-TODO: AI-use statement. For example: "Parts of this project were drafted with AI
-assistance (Kiro). The author wrote, debugged, built and tested all code on QNX 8.0."
-Adjust to describe accurately how the project was built.
+This project was built during the QNX Global Hackathon 2026 (repository created on
+November 12, 2026). I used Kiro, an AI assistant, as a tutor and pair programmer.
+It explained the QNX APIs, proposed the architecture, the message formats and the
+simulation model, and suggested code that I typed, compiled, debugged and tested
+myself on QNX 8.0 in QEMU. Later in the project Kiro also made direct changes:
+translating comments and logs to English, writing the documentation drafts and
+building the web dashboard. All measurements in this repository come from runs on
+my own QNX target. The project idea, the decisions and the testing are my own.
 
 ## License
 
