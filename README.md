@@ -54,7 +54,7 @@ indicative.
 | `sim/` | Simulated vehicle and sensor at 100 Hz, closed loop: it brakes when the AEB says so. Reconnects automatically if the AEB dies. |
 | `guardian/` | Launches the AEB, gets notified the instant it dies, restarts it and measures the recovery time. |
 | `telemetry/` | Receives samples and events over QNX messages and forwards them as UDP/JSON. The AEB never talks to it. |
-| `dashboard/` | Host-side web dashboard (Python standard library only). |
+| `dashboard/` | Host-side web dashboard: `app.py` (Python standard library only) serves the UI in `dashboard/static/` and streams live state with Server-Sent Events. It shows the AEB state, a road view of the vehicle and obstacle, speed, distance, TTC, latency, Guardian recoveries and per-run statistics. |
 
 More detail: [`docs/architecture.md`](docs/architecture.md),
 [`docs/fault-model.md`](docs/fault-model.md), [`docs/protocol.md`](docs/protocol.md).

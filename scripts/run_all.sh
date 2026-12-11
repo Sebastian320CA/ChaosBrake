@@ -1,8 +1,8 @@
 #!/bin/bash
-# Arranca ChaosBrake en la VM QNX y ejecuta una corrida del escenario.
-# Uso: ./scripts/run_all.sh [--fault] [--no-guardian]
-#   --fault        mata al AEB con kill -9 a los 4 s
-#   --no-guardian  lanza el AEB sin Guardian (para mostrar la colision)
+# Starts ChaosBrake on the QNX target and runs one scenario.
+# Usage: ./scripts/run_all.sh [--fault] [--no-guardian]
+#   --fault        kill -9 the AEB at t = 4 s
+#   --no-guardian  start the AEB without the Guardian (shows the collision)
 set -euo pipefail
 
 FAULT=0
@@ -11,7 +11,7 @@ for arg in "$@"; do
     case "$arg" in
         --fault) FAULT=1 ;;
         --no-guardian) GUARDIAN=0 ;;
-        *) echo "Uso: $0 [--fault] [--no-guardian]" >&2; exit 1 ;;
+        *) echo "Usage: $0 [--fault] [--no-guardian]" >&2; exit 1 ;;
     esac
 done
 
@@ -19,6 +19,7 @@ cd "$(dirname "$0")/.."
 source scripts/env.sh
 TARGET="$QNX_USER@$QNX_TARGET_IP"
 
+# Everything between <<'REMOTE' and REMOTE runs on QNX with /bin/sh.
 ssh "$TARGET" "sh -s -- $FAULT $GUARDIAN" <<'REMOTE'
 FAULT=$1
 GUARDIAN=$2

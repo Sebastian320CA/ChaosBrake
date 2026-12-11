@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compila el proyecto. Uso: ./scripts/build.sh [objetivo de make]
+# Cross-compiles the project for QNX. Usage: ./scripts/build.sh [make target]
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

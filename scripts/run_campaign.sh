@@ -1,12 +1,12 @@
 #!/bin/bash
-# Mata al AEB N veces con kill -9 y resume los tiempos de recuperacion
-# que mide el Guardian.
-# Uso: ./scripts/run_campaign.sh [N]      (por defecto 20)
+# Kills the AEB N times with kill -9 and summarizes the recovery times
+# measured by the Guardian.
+# Usage: ./scripts/run_campaign.sh [N]      (default 20)
 set -euo pipefail
 
 N="${1:-20}"
 case "$N" in
-  ''|*[!0-9]*) echo "N debe ser un numero entero" >&2; exit 1 ;;
+    ''|*[!0-9]*) echo "N must be an integer" >&2; exit 1 ;;
 esac
 
 cd "$(dirname "$0")/.."
@@ -19,9 +19,9 @@ RAW="$(mktemp)"
 NUMS="$(mktemp)"
 trap 'rm -f "$RAW" "$NUMS"' EXIT
 
-echo "Campania: $N fallos (kill -9 al AEB) en $TARGET"
+echo "Fault campaign: $N faults (kill -9 to the AEB) on $TARGET"
 
-# --- Parte que se ejecuta DENTRO de QNX ---
+# --- Runs on QNX ---
 ssh "$TARGET" "sh -s -- $N" <<'REMOTE' > "$RAW"
 N=$1
 pids() {
@@ -48,33 +48,33 @@ while [ "$i" -le "$N" ]; do
     sleep 1
     i=$((i + 1))
 done
-grep -E "murio|recuperado" /tmp/guardian.log
+grep -E "died|recovered" /tmp/guardian.log
 for p in $(pids tmp/guardian); do kill "$p"; done
 sleep 1
 for p in $(pids tmp/aeb); do kill "$p"; done
 exit 0
 REMOTE
+# --- End of the remote part ---
 
-# --- Fin de la parte remota ---
-
-sed -n 's/.*recuperado en \([0-9][0-9]*\) us.*/\1/p' "$RAW" | sort -n > "$NUMS"
-KILLS=$(grep -c "senal 9" "$RAW" || true)
+sed -n 's/.*recovered in \([0-9][0-9]*\) us.*/\1/p' "$RAW" | sort -n > "$NUMS"
+KILLS=$(grep -c "signal 9" "$RAW" || true)
 
 {
-    echo "# ChaosBrake - campania de fallos"
-    echo "# fecha: $(date -Iseconds)"
-    echo "# objetivo: $TARGET  (QNX 8.0, QEMU/KVM)"
-    echo "# fallos pedidos: $N   muertes detectadas (senal 9): $KILLS"
+    echo "# ChaosBrake - fault campaign"
+    echo "# date: $(date -Iseconds)"
+    echo "# target: $TARGET  (QNX 8.0, QEMU/KVM)"
+    echo "# faults requested: $N   deaths detected (signal 9): $KILLS"
     awk '{ a[NR] = $1 }
          END {
-           if (NR == 0) { print "# sin datos"; exit }
+           if (NR == 0) { print "# no data"; exit }
            p50 = a[int((NR + 1) / 2)]
            i = int((NR * 99 + 99) / 100)
            if (i > NR) i = NR
-           print "# recuperaciones medidas: " NR
-           print "# recuperacion us: min=" a[1] " p50=" p50 " p99=" a[i] " max=" a[NR]
+           print "# recoveries measured: " NR
+           print "# recovery us: min=" a[1] " p50=" p50 " p99=" a[i] " max=" a[NR]
          }' "$NUMS"
-    echo "# valores ordenados (us):"
+    echo "# sorted values (us):"
     cat "$NUMS"
 } | tee "$OUT"
-echo "Guardado en $OUT"
+
+echo "Saved to $OUT"

@@ -1,3 +1,9 @@
+/**
+ * log.h
+ *
+ * Minimal logging: level, process name and monotonic timestamp, written to stderr.
+ * Never call it on a real-time critical path: it performs I/O.
+ */
 #ifndef CHAOSBRAKE_LOG_H
 #define CHAOSBRAKE_LOG_H
 
@@ -8,10 +14,11 @@ typedef enum {
     CB_LOG_ERROR = 3
 } cb_log_level_t;
 
-/* Llamar una vez al inicio de cada proceso. */
+/* Call once at process start. proc_name appears on every line;
+ * messages below min_level are discarded. */
 void cb_log_init(const char *proc_name, cb_log_level_t min_level);
 
-/* Escribe una línea de log (estilo printf). */
+/* Writes one log line (printf-style). */
 void cb_log(cb_log_level_t level, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 
