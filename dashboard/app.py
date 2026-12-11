@@ -207,19 +207,25 @@ function render(d) {
   link.textContent = d.online ? "● en vivo" : "● sin datos";
 
   const s = d.sample, st = $("state");
-  if (s && d.online) {
+    if (s && d.online) {
     st.className = s.link ? s.state : "OFF";
     st.textContent = s.link ? s.state : "AEB SIN RESPUESTA";
+  } else if (s) {
+    st.className = "OFF";
+    st.textContent = (s.dist_m <= 0) ? "COLISION" :
+                     (s.speed_kmh === 0) ? "DETENIDO a " + s.dist_m + " m" : "SIN DATOS";
   } else {
     st.className = "OFF";
     st.textContent = "---";
   }
+
   if (s) {
     $("speed").textContent = s.speed_kmh;
     $("dist").textContent = s.dist_m;
     $("distbar").style.width = Math.max(0, Math.min(100, s.dist_m / START_DIST_M * 100)) + "%";
     $("ttc").textContent = fmt(s.ttc_s);
-    $("lat").textContent = s.link ? s.lat_us : "-";
+    $("lat").textContent = (s.link && s.speed_kmh > 0) ? s.lat_us : "-";
+
   }
   $("p50").textContent = fmt(d.p50);
   $("p99").textContent = fmt(d.p99);
