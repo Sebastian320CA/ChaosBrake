@@ -34,6 +34,8 @@ ONLINE_TIMEOUT_S = 0.5      # no data for 0.5 s = disconnected
 NEW_RUN_JUMP_MM = 1000      # distance jumps back up by > 1 m = a new run started
 SAMPLE_FIELDS = ("seq", "speed", "dist", "state", "ttc", "lat", "link")
 PUSH_PERIOD_S = 0.1         # 10 updates per second to the browser
+MAX_HISTORY = 6000          # samples kept per run (60 s at 100 Hz)
+MAX_HISTORY_SENT = 400      # points sent to the browser for the run timeline
 
 
 def as_int(msg, key):
@@ -42,6 +44,18 @@ def as_int(msg, key):
     if not isinstance(v, int) or isinstance(v, bool):
         raise ValueError(key)
     return v
+
+
+def decimate(points, limit):
+    """Keeps at most 'limit' evenly spaced points, always including the last one.
+    Points where the AEB link was lost are always kept so gaps stay visible."""
+    if len(points) <= limit:
+        return points
+    step = -(-len(points) // limit)          # ceiling division
+    out = [p for i, p in enumerate(points) if i % step == 0 or not p[4]]
+    if out[-1] is not points[-1]:
+        out.append(points[-1])
+    return out
 
 
 def percentile(sorted_values, p):
@@ -69,7 +83,8 @@ class Telemetry:
     def _start_run(self, now):
         self.run_id += 1
         self.run = {"id": self.run_id, "samples": 0, "lost": 0,
-                    "brake_at_mm": None, "started": now, "faults": 0}
+                    "brake_at_mm": None, "started": now, "faults": 0,
+                    "history": [], "events": []}
         self.lat.clear()
 
     def update(self, msg):
@@ -89,6 +104,12 @@ class Telemetry:
                     self.lat.append(s["lat"])
                 if s["link"] and s["state"] == STATE_BRAKE and run["brake_at_mm"] is None:
                     run["brake_at_mm"] = s["dist"]
+                if len(run["history"]) < MAX_HISTORY:
+                    # [t (s since run start), speed km/h, distance m, state, link]
+                    run["history"].append([round(now - run["started"], 2),
+                                           round(s["speed"] * 0.0036, 1),
+                                           round(s["dist"] / 1000.0, 2),
+                                           s["state"], s["link"]])
                 self.sample = s
                 self.last_rx = now
                 self.packets += 1
@@ -106,6 +127,9 @@ class Telemetry:
                     self.recoveries.append(value)
                 elif self.run is not None:
                     self.run["faults"] += 1
+                if self.run is not None:
+                    self.run["events"].append({"t": round(now - self.run["started"], 2),
+                                               "kind": ev, "value": value})
                 self.events.appendleft(
                     {"time": time.strftime("%H:%M:%S"), "kind": ev, "value": value,
                      "text": text})
@@ -124,6 +148,9 @@ class Telemetry:
             events = list(self.events)
             recoveries = sorted(self.recoveries)
             run = dict(self.run) if self.run else None
+            if run:
+                run["history"] = list(run["history"])
+                run["events"] = list(run["events"])
             last_rx = self.last_rx
             packets, bad = self.packets, self.bad
 
@@ -166,6 +193,8 @@ class Telemetry:
                 "brake_at_m": None if run["brake_at_mm"] is None
                 else round(run["brake_at_mm"] / 1000.0, 2),
                 "elapsed_s": round(max(0.0, end - run["started"]), 1),
+                "history": decimate(run["history"], MAX_HISTORY_SENT),
+                "events": run["events"],
             }
         return out
 
