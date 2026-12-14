@@ -117,7 +117,9 @@ footer code { color: var(--text); font-family: inherit; }
   :root { --pad: 20px; }
   .scene { height: 360px; }
   .hud-value { font-size: 48px; }
-  .hud-center { top: auto; bottom: 20px; width: 90%; }
+  .hud-center { top: 104px; width: 90%; }
+  .state-label { font-size: 20px; letter-spacing: 0.16em; }
+  .state-sub { font-size: 12px; margin-top: 6px; }
   .specs { grid-template-columns: repeat(2, 1fr); }
   .spec { border-bottom: 1px solid var(--rule); }
   .lower { grid-template-columns: 1fr; }
