@@ -5,9 +5,10 @@
 ChaosBrake is a software-defined-vehicle prototype. A simulated car approaches an
 obstacle, an AEB process decides when to warn and when to brake, and a Guardian
 process restarts the AEB whenever it dies. A fault campaign kills the AEB on purpose
-and measures how fast the system recovers. A live web dashboard shows everything.
+and measures how fast the system recovers. A live web dashboard shows everything,
+and the whole demo, dashboard and browser included, runs inside QNX 8.0.
 
-Category: **Automotive & Mobility**.
+Category: **Automotive & Mobility** · Demo video: https://youtu.be/vm1LEORLo0c
 
 > Prototype for the QNX Global Hackathon. The sensor data is simulated and the
 > system runs on QEMU. It is not certified and must not be used in a vehicle.
@@ -23,9 +24,14 @@ Measured on QNX 8.0, x86_64, QEMU with KVM (2 vCPUs, 1 GB RAM) on a Linux laptop
 | Sensor-to-decision latency (100 Hz sensor) | p50 ~25-30 us, p99 ~50-55 us |
 | AEB killed, **no Guardian** | car **collides** (175 of 576 readings lost) |
 | AEB killed, **with Guardian** | car stops 8.7 m from the obstacle, 1 reading lost |
+| Single run on the QNX desktop image (video) | AEB recovered in 6.4 ms, 1 reading lost, car stops 8.7 m away |
 
 The sensor runs every 10 ms. Recovery is always below one sensor period, so killing
 the AEB costs at most one reading.
+
+The 100-fault campaign ran on the minimal QNX image. The desktop image used in the
+video runs a window system, a browser and more services, so recovery there is slower
+but still below one sensor period.
 
 Raw data: [`results/recovery_20261211_134003.txt`](results/recovery_20261211_134003.txt).
 Timing measured in a VM is noisier than on real hardware; treat these numbers as
@@ -61,19 +67,24 @@ What ChaosBrake adds is a way to **ask and answer one question with measurements
 ## Architecture
 
 ```
-            QNX 8.0 (QEMU x86_64)                          Linux host
- +----------------------------------------------+     +------------------+
- |  sim ---MsgSend--> aeb (SCHED_FIFO 50)       |     |                  |
- |   |       <--MsgReply-- decision + latency   |     |  dashboard/app.py|
- |   |                                          |     |  (browser UI)    |
- |   +--MsgSend--> telemetry ---UDP/JSON--------+---->|                  |
- |                    ^                         |     +------------------+
- |  guardian (SCHED_FIFO 55)                    |
- |   - posix_spawn(aeb)                         |
- |   - watcher thread: waitpid -> MsgSendPulse  |
- |   - restart + measure recovery --MsgSend-----+
- +----------------------------------------------+
+                        QNX 8.0 target (QEMU x86_64)
+ +---------------------------------------------------------------------+
+ |  sim ---MsgSend--> aeb (SCHED_FIFO 50)                              |
+ |   |       <--MsgReply-- decision + latency                          |
+ |   |                                                                 |
+ |   +--MsgSend--> telemetry ---UDP/JSON 127.0.0.1:5005---+            |
+ |                    ^                                   v            |
+ |  guardian (SCHED_FIFO 55)                     dashboard/app.py      |
+ |   - posix_spawn(aeb)                          (Python, port 8080)   |
+ |   - watcher thread: waitpid -> MsgSendPulse            |            |
+ |   - restart + measure recovery --MsgSend-->            v            |
+ |                                               web browser (Xfce)    |
+ +---------------------------------------------------------------------+
 ```
+
+In the demo everything runs on the QNX 8.0 desktop image: the processes, the
+dashboard and the browser. The dashboard can also run on a Linux host instead; in
+that case `telemetry` sends its UDP datagrams to the host (see Build and run).
 
 | Process | Role |
 |---|---|
@@ -81,7 +92,7 @@ What ChaosBrake adds is a way to **ask and answer one question with measurements
 | `sim/` | Simulated vehicle and sensor at 100 Hz, closed loop: it brakes when the AEB says so. Reconnects automatically if the AEB dies. |
 | `guardian/` | Launches the AEB, gets notified the instant it dies, restarts it and measures the recovery time. |
 | `telemetry/` | Receives samples and events over QNX messages and forwards them as UDP/JSON. The AEB never talks to it. |
-| `dashboard/` | Host-side web dashboard: `app.py` (Python standard library only) serves the UI in `dashboard/static/` and streams live state with Server-Sent Events. It shows the AEB state, a road view of the vehicle and obstacle, speed, distance, TTC, latency, Guardian recoveries and per-run statistics. |
+| `dashboard/` | Web dashboard, on the QNX target or on a host: `app.py` (Python standard library only) serves the UI in `dashboard/static/` and streams live state with Server-Sent Events. It shows the AEB state, a road view of the vehicle and obstacle, speed, distance, TTC, latency, Guardian recoveries and per-run statistics. |
 
 More detail: [`docs/architecture.md`](docs/architecture.md),
 [`docs/fault-model.md`](docs/fault-model.md), [`docs/protocol.md`](docs/protocol.md).
@@ -99,7 +110,7 @@ More detail: [`docs/architecture.md`](docs/architecture.md),
 | Cycle-accurate timing with `ClockCycles()` and the system page (`SYSPAGE_ENTRY(qtime)`) | `common/src/timing.c` |
 | QNX socket library (`-lsocket`) | `Makefile`, `telemetry/main.c` |
 | Cross-compilation with `qcc` for `gcc_ntox86_64` | `Makefile` |
-| Target tools: `pidin`, `slay`, `kill` | `scripts/run_campaign.sh`, `scripts/run_all.sh` |
+| Target tools: `pidin`, `kill`, `/bin/sh` | `scripts/demo_on_target.sh`, `scripts/run_all.sh`, `scripts/run_campaign.sh` |
 
 ## Why a real-time OS
 
@@ -122,9 +133,51 @@ QNX gives three things this prototype relies on:
 | QNX version | QNX SDP 8.0 (QNX Everywhere, non-commercial license) |
 | Target | QEMU, x86_64, with KVM |
 | Toolchain | `qcc` (GCC 12.2.0), variant `gcc_ntox86_64` |
-| Host | Linux x86_64 (developed on Arch Linux; QNX officially supports Ubuntu and RHEL hosts), `bash`, `make`, `ssh`/`scp`, Python 3.8+ |
+| Host | Linux x86_64 (developed on Arch Linux; QNX officially supports Ubuntu and RHEL hosts), `bash`, `make`, Python 3 |
 
-### 1. Create and boot the QNX target
+### 1. Build on the host
+
+```bash
+./scripts/build.sh          # cross-compiles everything with qcc into build/
+```
+
+### 2. Run everything on the QNX target (as in the video)
+
+Uses the QNX Everywhere Quick Start desktop image, which includes a terminal, a web
+browser, `curl` and Python 3. With QEMU user networking the target is `10.0.2.15`
+and reaches the host at `10.0.2.2`.
+
+On the host, package the binaries, the dashboard and the scripts, and serve them:
+
+```bash
+tar cf /tmp/chaosbrake.tar build/bin dashboard scripts
+cd /tmp && python3 -m http.server 8000
+```
+
+In a terminal on the QNX target:
+
+```bash
+cd ~
+curl -O http://10.0.2.2:8000/chaosbrake.tar
+tar xf chaosbrake.tar
+cp build/bin/* /tmp/
+python3 dashboard/app.py            # leave running
+```
+
+Open `http://127.0.0.1:8080` in the target's web browser. In a second terminal on
+the target:
+
+```bash
+cd ~
+sh scripts/demo_on_target.sh normal        # normal run
+sh scripts/demo_on_target.sh no-guardian   # kill -9 the AEB at t=4 s, no Guardian: collision
+sh scripts/demo_on_target.sh fault         # same fault with the Guardian: recovers and stops
+```
+
+### 3. Alternative: drive the target from the host
+
+Uses a minimal image without graphics, reached over SSH. This is how the fault
+campaign was run.
 
 ```bash
 source ~/qnx800/qnxsdp-env.sh
@@ -132,29 +185,16 @@ mkdir -p ~/qnxvm && cd ~/qnxvm
 mkqnximage --type=qemu --arch=x86_64 --run      # defaults: 2 CPUs, 1 GB RAM, DHCP, sshd
 ```
 
-The target gets a link-local address (for example `169.254.162.227`). Give the host
-bridge an address on the same network after the VM boots:
+The minimal image gets a link-local address (for example `169.254.162.227`). Give the
+host bridge an address on the same network after the VM boots, and allow UDP port
+5005 on `br0` if the host runs a firewall:
 
 ```bash
 sudo ip addr add 169.254.19.1/16 dev br0
+export QNX_TARGET_IP=169.254.162.227             # if it differs from scripts/env.sh
 ```
 
-If your host runs a firewall, allow UDP port 5005 on `br0` only, so telemetry can
-reach the dashboard.
-
-### 2. Build
-
-```bash
-./scripts/build.sh          # cross-compiles everything with qcc into build/
-```
-
-Set the target address if it differs from the default in `scripts/env.sh`:
-
-```bash
-export QNX_TARGET_IP=169.254.162.227
-```
-
-### 3. Deploy and run
+Then, from the host:
 
 ```bash
 ./scripts/deploy.sh                          # stop running processes, copy binaries to /tmp
@@ -165,7 +205,7 @@ python3 dashboard/app.py                     # in another terminal; open http://
 ./scripts/run_all.sh --fault --no-guardian   # same fault without Guardian: collision
 ```
 
-### 4. Fault campaign
+### 4. Fault campaign (host-driven, minimal image)
 
 ```bash
 ./scripts/run_campaign.sh 100     # kills the AEB 100 times, writes results/recovery_*.txt
@@ -185,7 +225,7 @@ Vehicle at 50 km/h, obstacle 80 m ahead, sensor at 100 Hz. WARN when TTC is at m
 ## Known limitations
 
 - Sensor data is simulated; there is no radar, camera or CAN input.
-- Timing is measured inside a VM.
+- Timing is measured inside a VM, and differs between the minimal and the desktop image.
 - The Guardian detects a **dead** AEB, not a **frozen** one (for example `SIGSTOP`).
   A heartbeat-based check is future work.
 - After a restart the new AEB starts without the brake latch; the simulated actuator

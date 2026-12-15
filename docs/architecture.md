@@ -12,7 +12,7 @@ corrupt another.
 | `aeb` | `SCHED_FIFO` 50 | `cb_aeb` | replies to `sim` only |
 | `sim` | default | (client only) | `aeb`, `telemetry` |
 | `telemetry` | default | `cb_telemetry` | receives from `sim` and `guardian`, sends UDP to the host |
-| `dashboard/app.py` | host | UDP 5005, HTTP 127.0.0.1:8080 | browser |
+| `dashboard/app.py` | default (Python) | UDP 5005, HTTP 127.0.0.1:8080 | browser on the same machine |
 
 The Guardian has a higher priority than the AEB so it can always act, even if the
 AEB misbehaves. It sleeps almost all the time, so it does not take CPU from the AEB.
@@ -26,7 +26,9 @@ AEB misbehaves. It sleeps almost all the time, so it does not take CPU from the 
 3. Only after replying does `aeb` update statistics and write logs.
 4. `sim` applies the physics (brakes at 8 m/s^2 once ordered) and sends a sample to
    `telemetry`.
-5. `telemetry` replies first, then formats JSON and sends it over UDP.
+5. `telemetry` replies first, then formats JSON and sends it over UDP to the
+   dashboard: `127.0.0.1` when the dashboard runs on the QNX target (as in the
+   demo), or the host's address when it runs on a Linux host.
 
 ## Design rules
 
